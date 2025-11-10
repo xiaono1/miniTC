@@ -111,3 +111,84 @@ private:
 	size_t _maxSize = 1; //用于向CentralCache申请内存的慢开始调节算法 
 	size_t _size = 0; //记录当前链表的空间块数
 };
+
+
+struct Span {
+public:
+	size_t _pageID = 0; //页号
+	size_t _n = 0; //当前span管理的页的数量
+	size_t _objSize = 0; //span管理页被切分的块的大小
+
+	void* _freeList = nullptr; // 每个span下面挂的小块空间的头节点
+	size_t use_count = 0; // 当前span已经分配出去的块空间个数
+
+	Span* _prev = nullptr; // 前一个节点
+	Span* _next = nullptr; // 后一个节点
+
+	bool _isUse = false; // 判断当前span是在cc中还是pc中
+};
+
+
+//用于管理span的数据结构
+class SpanList {
+public:
+	SpanList() {
+		_head = new Span;
+		//双向循环
+		_head->_next = _head;
+		_head->_prev = _head;
+	}
+
+	void Erase(Span* pos) {
+		assert(pos);
+		assert(pos != _head);
+
+		Span* prev = pos->_prev;
+		Span* next = pos->_next;
+
+		prev->_next = next;
+		next->_prev = prev;
+	}
+
+	void Insert(Span* pos, Span* ptr) {
+		assert(pos);
+		assert(ptr);
+
+		Span* prev = pos->_prev;
+
+		prev->_next = ptr;
+		ptr->_prev = prev;
+
+		ptr->_next = pos;
+		pos->_prev = ptr;
+	}
+
+	//删除第一个span
+	Span* PopFront() {
+		Span* front = _head->_next;
+		Erase(front);
+		return front;
+	}
+
+	bool Empty() {
+		return _head == _head->_next;
+	}
+
+	void PushFront(Span* span) {
+		Insert(_head->_next, span);
+	}
+
+	Span* Begin() {
+		return _head->_next;
+	}
+
+	Span* End() {
+		return _head;
+	}
+
+private:
+	Span* _head; //哨兵节点 dummy节点  
+
+public:
+	std::mutex _mtx; //每一个CentralCache中的哈希桶都要有一个互斥锁
+};
